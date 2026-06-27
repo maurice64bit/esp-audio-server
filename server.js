@@ -1,8 +1,24 @@
 const WebSocket = require('ws');
 const http = require('http');
+const fs = require('fs');
+const path = require('path');
 
-// 1. Create a base HTTP server to satisfy cloud health checks
+// 1. Create a base HTTP server to satisfy cloud health checks and serve the web UI
 const server = http.createServer((req, res) => {
+    if (req.method === 'GET' && req.url === '/') {
+        const filePath = path.join(__dirname, 'index.html');
+        fs.readFile(filePath, (err, data) => {
+            if (err) {
+                res.writeHead(500, { 'Content-Type': 'text/plain' });
+                res.end('Server error');
+                return;
+            }
+            res.writeHead(200, { 'Content-Type': 'text/html' });
+            res.end(data);
+        });
+        return;
+    }
+
     res.writeHead(200, { 'Content-Type': 'text/plain' });
     res.end('Audio Streamer Cloud Server is Online\n');
 });
@@ -54,11 +70,6 @@ server.on('upgrade', (request, socket, head) => {
     } else {
         socket.destroy(); // Reject unknown connections
     }
-});
-
-// Serve the index.html file automatically when someone visits the main URL
-app.get('/', (req, res) => {
-    res.sendFile(__dirname + '/index.html');
 });
 
 // 6. Bind to the dynamic port required by Render
