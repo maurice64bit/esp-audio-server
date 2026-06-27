@@ -56,6 +56,12 @@ server.on('upgrade', (request, socket, head) => {
     }
 });
 
+// Serve the index.html file automatically when someone visits the main URL
+app.get('/', (req, res) => {
+    res.sendFile(__dirname + '/index.html');
+});
+
 // 6. Bind to the dynamic port required by Render
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => console.log(`Server running on port ${PORT}`));
+

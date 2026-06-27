@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ESP32 Audio Monitor</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            background-color: #f0f2f5;
+        }
+        .card {
+            background: white;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+            text-align: center;
+            width: 300px;
+        }
+        button {
+            background-color: #007bff;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            font-size: 16px;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: background 0.2s;
+            width: 100%;
+        }
+        button:hover { background-color: #0056b3; }
+        button:disabled { background-color: #cccccc; cursor: not-allowed; }
+        .status {
+            margin-top: 15px;
+            font-size: 14px;
+            color: #666;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <h2>ESP32 Live Audio</h2>
+    <button id="actionBtn">Start Listening</button>
+    <div id="status" class="status">Disconnected</div>
+</div>
+
+<script>
+    // 1. YOUR CONFIGURATION
+    // Replace this with your exact Render domain (e.g., '://onrender.com')
+    const RENDER_DOMAIN = 'esp-audio-receiver.onrender.com'; 
+    
+    // 2. AUDIO SETUP VARIABLES
+    let audioCtx = null;
+    let ws = null;
+    const SAMPLE_RATE = 16000; // Must match your ESP32 microphone settings
+    let nextStartTime = 0;
+
+    const actionBtn = document.getElementById('actionBtn');
+    const statusDiv = document.getElementById('status');
+
+    actionBtn.addEventListener('click', () => {
+        if (!audioCtx) {
+            startAudio();
+        } else {
+            stopAudio();
+        }
+    });
+
+    function startAudio() {
+        // Initialize Web Audio API (requires user click to activate)
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: SAMPLE_RATE });
+        nextStartTime = audioCtx.currentTime;
+
+        // Establish secure WebSocket connection to your Render server
+        ws = new WebSocket(`wss://${RENDER_DOMAIN}/listen`);
+        ws.binaryType = 'arraybuffer';
+
+        statusDiv.innerText = "Connecting...";
+        actionBtn.innerText = "Stop Listening";
+
+        ws.onopen = () => {
+            statusDiv.innerText = "Connected - Streaming Live Audio";
+            statusDiv.style.color = "#28a745";
+        };
+
+        ws.onmessage = async (event) => {
+            if (!(event.data instanceof ArrayBuffer)) return;
+
+            // Convert raw binary Int16 numbers into Float32 numbers for standard speakers
+            const int16Array = new Int16Array(event.data);
+            const float32Array = new Float32Array(int16Array.length);
+            
+            for (let i = 0; i < int16Array.length; i++) {
+                float32Array[i] = int16Array[i] / 32768.0; 
+            }
+
+            // Queue and play the audio chunk smoothly using Web Audio API
+            const audioBuffer = audioCtx.createBuffer(1, float32Array.length, SAMPLE_RATE);
+            audioBuffer.getChannelData(0).set(float32Array);
+
+            const bufferSource = audioCtx.createBufferSource();
+            bufferSource.buffer = audioBuffer;
+            bufferSource.connect(audioCtx.destination);
+
+            // Schedule chunk playback right after the previous one to prevent clicking sounds
+            const scheduleTime = Math.max(nextStartTime, audioCtx.currentTime);
+            bufferSource.start(scheduleTime);
+            nextStartTime = scheduleTime + audioBuffer.duration;
+        };
+
+        ws.onclose = () => {
+            stopAudio();
+            statusDiv.innerText = "Connection Closed";
+            statusDiv.style.color = "#dc3545";
+        };
+
+        ws.onerror = (err) => {
+            console.error("WebSocket error:", err);
+            statusDiv.innerText = "Connection Error";
+            statusDiv.style.color = "#dc3545";
+        };
+    }
+
+    function stopAudio() {
+        if (ws) {
+            ws.close();
+            ws = null;
+        }
+        if (audioCtx) {
+            audioCtx.close();
+            audioCtx = null;
+        }
+        actionBtn.innerText = "Start Listening";
+        statusDiv.innerText = "Disconnected";
+        statusDiv.style.color = "#666";
+    }
+</script>
+
+</body>
+</html>
