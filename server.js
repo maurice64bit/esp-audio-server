@@ -30,7 +30,9 @@ let connectedClients = new Set();
 
 // 3. Handle data coming from the ESP32
 wssESP.on('connection', (ws, req) => {
-    if (req.url !== '/stream' && req.url !== '/esp32') {
+    const pathname = new URL(req.url || '/', 'http://localhost').pathname;
+
+    if (pathname !== '/stream' && pathname !== '/esp32') {
         ws.close();
         return;
     }
@@ -62,7 +64,7 @@ wssClient.on('connection', (ws) => {
 
 // 5. Route network traffic based on the URL paths
 server.on('upgrade', (request, socket, head) => {
-    const pathname = request.url;
+    const pathname = new URL(request.url || '/', 'http://localhost').pathname;
     
     if (pathname === '/stream' || pathname === '/esp32') {
         wssESP.handleUpgrade(request, socket, head, (ws) => {
