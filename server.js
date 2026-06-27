@@ -29,13 +29,18 @@ const wssClient = new WebSocket.Server({ noServer: true });
 let connectedClients = new Set();
 
 // 3. Handle data coming from the ESP32
-wssESP.on('connection', (ws) => {
-    console.log('ESP32 hardware device connected to cloud!');
+wssESP.on('connection', (ws, req) => {
+    if (req.url !== '/stream' && req.url !== '/esp32') {
+        ws.close();
+        return;
+    }
+
+    console.log('ESP32 Microphone Connected!');
     
     ws.on('message', (data) => {
         // Broadcast the raw audio bytes instantly to all listening browsers
         connectedClients.forEach(client => {
-            if (client.readyState === WebSocket.OPEN) {
+            if (client !== ws && client.readyState === WebSocket.OPEN) {
                 client.send(data);
             }
         });
@@ -59,7 +64,7 @@ wssClient.on('connection', (ws) => {
 server.on('upgrade', (request, socket, head) => {
     const pathname = request.url;
     
-    if (pathname === '/esp32') {
+    if (pathname === '/stream' || pathname === '/esp32') {
         wssESP.handleUpgrade(request, socket, head, (ws) => {
             wssESP.emit('connection', ws, request);
         });
